@@ -20,7 +20,10 @@ import (
 )
 
 func init_tb() (tb.Client, error) {
-	tbAddress := os.Getenv("TB_ADDRESS")
+	tbAddress := os.Getenv("TIGERBEETLE_ADDRESS")
+	if len(tbAddress) == 0 {
+		tbAddress = os.Getenv("TB_ADDRESS")
+	}
 	if len(tbAddress) == 0 {
 		tbAddress = "3000"
 	}
@@ -105,10 +108,9 @@ func main() {
 	}
 	pb.RegisterMoneyModuleServer(grpcServer, handler)
 
-	addr := os.Getenv("TIGERBEETLE_ADDRESS")
-	_, port, err := net.SplitHostPort(addr)
-	if err != nil {
-		log.Fatalf("%v", err)
+	port := os.Getenv("MM_PORT")
+	if port == "" {
+		port = "6767"
 	}
 
 	lis, err := net.Listen("tcp", ":"+port)

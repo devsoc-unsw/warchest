@@ -1,3 +1,6 @@
+include:
+  - path: git@github.com:devsoc-unsw/ambush.git#/ 
+
 services:
   warchest-dev-container:
     container_name: warchest-dev-container
