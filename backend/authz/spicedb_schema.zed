@@ -1,0 +1,49 @@
+definition user {}
+
+//check if name is correct
+definition warchest {
+    relation org: ambush/org
+    
+    permission is_exec = org->exec
+
+    permission view_boards = is_exec
+    permission create_event = is_exec
+}
+
+definition warchest/event {
+    relation org: warchest/org
+    relation event_manager: user
+    relation member: user
+    relation archived: user:* 
+
+    // Standard Permissions
+    permission view_event = member + event_manager + is_exec
+    permission view_items = member + event_manager + is_exec
+    permission view_finances = event_manager + is_exec
+
+     // Blocked by archiving
+    permission manage = (event_manager + is_exec) - is_archived
+    permission manage_finances = is_exec - is_archived
+    permission create_request = (member + event_manager) - is_archived
+    permission assign_manager = is_exec - is_archived
+    permission remove_manager = is_exec - is_archived
+    permission change_budget = is_exec - is_archived
+
+    // Archive switch
+    permission archive_event = is_exec - is_archived
+    permission unarchive_event = is_exec
+
+}
+
+// Reimbursement Permissions:
+definition warchest/reimbursement {
+    relation event: warchest/event
+    relation requester: user
+
+    permission is_requester = requester
+    permission view_request = is_requester + event->manage_finances + event->manage
+    permission cancel = is_requester
+    permission approve = event->manage_finances - requester
+}
+
+
