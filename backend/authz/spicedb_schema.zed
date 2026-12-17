@@ -1,39 +1,38 @@
 definition user {}
 
-
-definition organisation {
-    relation treasurer: user
-    relation exec: user | organisation#treasurer
-    relation director: user | organisation#exec
-    relation subcom: user | organisation#director
+//check if name is correct
+definition warchest {
+    relation org: ambush/org
     
-    permission update_user_role = exec
-    permission remove_user = exec
-    permission create_event = exec
-    permission archive_event = exec
-    permission view_archive = exec
+    permission is_exec = org->exec
+
+    permission view_boards = is_exec
+    permission create_event = is_exec
 }
 
 definition warchest/event {
-    relation org: organisation
+    relation org: warchest/org
     relation event_manager: user
     relation member: user
+    relation archived: user:* 
 
-    // Role based permissions
-    permission is_member = member
-    permission is_exec = org->exec
-    permission is_treasurer = org->treasurer
-    permission assign_manager = is_exec
-    permission remove_manager = is_exec
+    // Standard Permissions
+    permission view_event = member + event_manager + is_exec
+    permission view_items = member + event_manager + is_exec
+    permission view_finances = event_manager + is_exec
 
-    // Manage permissions such as delete event, requesting and viewing budget, creating line items and assigning / editing items
-    permission manage = event_manager + org->exec
-    permission manage_finances = is_treasurer
+     // Blocked by archiving
+    permission manage = (event_manager + is_exec) - is_archived
+    permission manage_finances = is_exec - is_archived
+    permission create_request = (member + event_manager) - is_archived
+    permission assign_manager = is_exec - is_archived
+    permission remove_manager = is_exec - is_archived
+    permission change_budget = is_exec - is_archived
 
-    // General permissions
-    permission view_event = member + org->subcom + event_manager
-    permission view_items = member + org->director + event_manager
-    permission create_request = member + org->director + event_manager
+    // Archive switch
+    permission archive_event = is_exec - is_archived
+    permission unarchive_event = is_exec
+
 }
 
 // Reimbursement Permissions:
@@ -48,10 +47,3 @@ definition warchest/reimbursement {
 }
 
 
-// Budget Permissions:
-definition warchest/budget {
-    relation event: warchest/event
-    permission allocate = event->manage_finances
-    permission accept_request = event->manage_finances
-    permission view_boards = event->manage_finances
-}
