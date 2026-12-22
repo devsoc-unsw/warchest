@@ -2,9 +2,11 @@ package middleware
 
 import (
 	"context"
+	"errors"
 	"log"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	kratos "github.com/ory/kratos-client-go/v26"
@@ -27,6 +29,7 @@ func NewKratosMiddleware(internalURL, publicURL string) *KratosMiddleware {
 	publicURL = strings.TrimRight(publicURL, "/")
 
 	cfg := kratos.NewConfiguration()
+	cfg.HTTPClient = &http.Client{Timeout: 5 * time.Second}
 	cfg.Servers = []kratos.ServerConfiguration{
 		{URL: internalURL},
 	}
@@ -62,6 +65,10 @@ func (km *KratosMiddleware) RequireAuth() gin.HandlerFunc {
 
 		session, resp, err := req.Execute()
 		if err != nil {
+			if errors.Is(err, context.Canceled) {
+				c.AbortWithStatus(499) // Client Closed Request
+				return
+			}
 			if resp != nil && (resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden) {
 				c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{
 					"error":     "unauthorized",

@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -201,6 +202,31 @@ func TestRequireAuth_KratosUnavailable(t *testing.T) {
 
 	if rec.Code != http.StatusBadGateway {
 		t.Fatalf("expected 502, got %d", rec.Code)
+	}
+	if handlerCalled {
+		t.Fatal("expected protected handler not to be called")
+	}
+}
+
+func TestRequireAuth_RequestCanceled(t *testing.T) {
+	kratosServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		<-r.Context().Done()
+	}))
+	defer kratosServer.Close()
+
+	km := NewKratosMiddleware(kratosServer.URL, "http://localhost:4433")
+	handlerCalled := false
+	r := newTestRouter(km, func(c *gin.Context) { handlerCalled = true })
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	req := httptest.NewRequest(http.MethodGet, "/protected", nil).WithContext(ctx)
+	req.Header.Set("Cookie", "ory_kratos_session=anything")
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+
+	if rec.Code != 499 {
+		t.Fatalf("expected 499, got %d", rec.Code)
 	}
 	if handlerCalled {
 		t.Fatal("expected protected handler not to be called")

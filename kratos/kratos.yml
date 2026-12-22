@@ -19,7 +19,6 @@ serve:
         - PATCH
         - DELETE
       allowed_headers:
-        - Authorization
         - Cookie
         - Content-Type
         - X-Session-Token
