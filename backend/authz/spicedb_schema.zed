@@ -11,7 +11,7 @@ definition warchest {
 }
 
 definition warchest/event {
-    relation org: warchest/org
+    relation org: ambush/org
     relation event_manager: user
     relation member: user
     relation archived: user:* 
