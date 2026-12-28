@@ -102,6 +102,52 @@ func (ns NullLineItemStatus) Value() (driver.Value, error) {
 	return string(ns.LineItemStatus), nil
 }
 
+type ReimbursementRequestStatus string
+
+const (
+	ReimbursementRequestStatusDraft     ReimbursementRequestStatus = "draft"
+	ReimbursementRequestStatusCommitted ReimbursementRequestStatus = "committed"
+	ReimbursementRequestStatusBrushup   ReimbursementRequestStatus = "brushup"
+	ReimbursementRequestStatusApproved  ReimbursementRequestStatus = "approved"
+	ReimbursementRequestStatusExpensed  ReimbursementRequestStatus = "expensed"
+	ReimbursementRequestStatusFailed    ReimbursementRequestStatus = "failed"
+)
+
+func (e *ReimbursementRequestStatus) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = ReimbursementRequestStatus(s)
+	case string:
+		*e = ReimbursementRequestStatus(s)
+	default:
+		return fmt.Errorf("unsupported scan type for ReimbursementRequestStatus: %T", src)
+	}
+	return nil
+}
+
+type NullReimbursementRequestStatus struct {
+	ReimbursementRequestStatus ReimbursementRequestStatus
+	Valid                      bool // Valid is true if ReimbursementRequestStatus is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullReimbursementRequestStatus) Scan(value interface{}) error {
+	if value == nil {
+		ns.ReimbursementRequestStatus, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.ReimbursementRequestStatus.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullReimbursementRequestStatus) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.ReimbursementRequestStatus), nil
+}
+
 type Event struct {
 	ID          pgtype.UUID
 	UserID      pgtype.Int8
@@ -133,6 +179,16 @@ type LineItem struct {
 	IsActive               bool
 	CreatedAt              pgtype.Timestamptz
 	UpdatedAt              pgtype.Timestamptz
+}
+
+type ReimbursementRequest struct {
+	ID          int64
+	RequesterID int64
+	Status      ReimbursementRequestStatus
+	Comments    pgtype.Text
+	IsActive    bool
+	CreatedAt   pgtype.Timestamptz
+	UpdatedAt   pgtype.Timestamptz
 }
 
 type User struct {

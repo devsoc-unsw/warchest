@@ -183,6 +183,10 @@ type LineItemService interface {
 		ctx context.Context,
 		id, reimbID int64,
 	) (domain.LineItem, error)
+	DetachReimbursementRequest(
+		ctx context.Context,
+		id, reimbID int64,
+	) (domain.LineItem, error)
 	Transition(
 		ctx context.Context,
 		id int64,
@@ -411,6 +415,39 @@ func (s *lineItemServiceImpl) AttachReimbursementRequest(
 
 	item.ReimbursementRequestID = &reimbID
 	item.Status = domain.LineItemStatusReimbDraft
+	return s.update(ctx, item)
+}
+
+// unlinks the reimbursement and moves back to pr_approved in one write
+func (s *lineItemServiceImpl) DetachReimbursementRequest(
+	ctx context.Context,
+	id, reimbID int64,
+) (domain.LineItem, error) {
+	if reimbID <= 0 {
+		return domain.LineItem{}, fmt.Errorf(
+			"%w: reimbursement request id must be positive, got %d",
+			ErrInvalidLineItem, reimbID,
+		)
+	}
+	item, err := s.getActive(ctx, id, ErrInvalidLineItemTransition)
+	if err != nil {
+		return domain.LineItem{}, err
+	}
+	if item.Status != domain.LineItemStatusReimbDraft {
+		return domain.LineItem{}, fmt.Errorf(
+			"%w: line item %d is %q, can only detach in reimb_draft",
+			ErrInvalidLineItemTransition, id, item.Status,
+		)
+	}
+	if item.ReimbursementRequestID == nil || *item.ReimbursementRequestID != reimbID {
+		return domain.LineItem{}, fmt.Errorf(
+			"%w: line item %d is not attached to reimbursement request %d",
+			ErrInvalidLineItemTransition, id, reimbID,
+		)
+	}
+
+	item.ReimbursementRequestID = nil
+	item.Status = domain.LineItemStatusPrApproved
 	return s.update(ctx, item)
 }
 
