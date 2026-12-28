@@ -14,15 +14,23 @@ import (
 
 var (
 	ErrReimbursementNotFound = errors.New("reimbursement request row not found")
-	ErrReimbursementConflict = errors.New("reimbursement request changed since it was read")
+	ErrReimbursementConflict = errors.New(
+		"reimbursement request changed since it was read",
+	)
 )
 
 type ReimbursementRepository interface {
 	GetByID(ctx context.Context, id int64) (domain.ReimbursementRequest, error)
 	List(ctx context.Context) ([]domain.ReimbursementRequest, error)
-	ListByRequesterID(ctx context.Context, requesterID int64) ([]domain.ReimbursementRequest, error)
+	ListByRequesterID(
+		ctx context.Context,
+		requesterID int64,
+	) ([]domain.ReimbursementRequest, error)
 	Create(ctx context.Context, requesterID int64) (domain.ReimbursementRequest, error)
-	Update(ctx context.Context, req domain.ReimbursementRequest) (domain.ReimbursementRequest, error)
+	Update(
+		ctx context.Context,
+		req domain.ReimbursementRequest,
+	) (domain.ReimbursementRequest, error)
 	Archive(ctx context.Context, id int64) error
 }
 
@@ -84,13 +92,16 @@ func (r *reimbursementRepositoryImpl) Update(
 	ctx context.Context,
 	req domain.ReimbursementRequest,
 ) (domain.ReimbursementRequest, error) {
-	row, err := r.queries.UpdateReimbursementRequest(ctx, db.UpdateReimbursementRequestParams{
-		ID:        req.ID,
-		Status:    db.ReimbursementRequestStatus(req.Status),
-		Comments:  textFrom(req.Comments),
-		IsActive:  req.IsActive,
-		UpdatedAt: timestamptzFrom(req.UpdatedAt),
-	})
+	row, err := r.queries.UpdateReimbursementRequest(
+		ctx,
+		db.UpdateReimbursementRequestParams{
+			ID:        req.ID,
+			Status:    db.ReimbursementRequestStatus(req.Status),
+			Comments:  textFrom(req.Comments),
+			IsActive:  req.IsActive,
+			UpdatedAt: timestamptzFrom(req.UpdatedAt),
+		},
+	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return domain.ReimbursementRequest{}, ErrReimbursementConflict
@@ -119,7 +130,9 @@ func reimbursementFromRow(row db.ReimbursementRequest) domain.ReimbursementReque
 	}
 }
 
-func reimbursementsFromRows(rows []db.ReimbursementRequest) []domain.ReimbursementRequest {
+func reimbursementsFromRows(
+	rows []db.ReimbursementRequest,
+) []domain.ReimbursementRequest {
 	out := make([]domain.ReimbursementRequest, 0, len(rows))
 	for _, row := range rows {
 		out = append(out, reimbursementFromRow(row))

@@ -15,22 +15,36 @@ import (
 var (
 	ErrReimbursementNotFound          = errors.New("reimbursement request not found")
 	ErrInvalidReimbursement           = errors.New("invalid reimbursement request")
-	ErrInvalidReimbursementTransition = errors.New("invalid reimbursement request transition")
-	ErrReimbursementConflict          = errors.New("reimbursement request changed concurrently")
+	ErrInvalidReimbursementTransition = errors.New(
+		"invalid reimbursement request transition",
+	)
+	ErrReimbursementConflict = errors.New(
+		"reimbursement request changed concurrently",
+	)
 )
 
 type ReimbursementService interface {
 	Create(ctx context.Context, requesterID int64) (domain.ReimbursementRequest, error)
 	GetByID(ctx context.Context, id int64) (domain.ReimbursementRequest, error)
 	List(ctx context.Context) ([]domain.ReimbursementRequest, error)
-	ListByRequester(ctx context.Context, requesterID int64) ([]domain.ReimbursementRequest, error)
+	ListByRequester(
+		ctx context.Context,
+		requesterID int64,
+	) ([]domain.ReimbursementRequest, error)
 
 	AddLineItem(ctx context.Context, reimbID, lineItemID int64) (domain.LineItem, error)
-	RemoveLineItem(ctx context.Context, reimbID, lineItemID int64) (domain.LineItem, error)
+	RemoveLineItem(
+		ctx context.Context,
+		reimbID, lineItemID int64,
+	) (domain.LineItem, error)
 
 	Submit(ctx context.Context, id int64) (domain.ReimbursementRequest, error)
 	Approve(ctx context.Context, id int64) (domain.ReimbursementRequest, error)
-	BrushUp(ctx context.Context, id int64, comments string) (domain.ReimbursementRequest, error)
+	BrushUp(
+		ctx context.Context,
+		id int64,
+		comments string,
+	) (domain.ReimbursementRequest, error)
 	Reject(ctx context.Context, id int64) (domain.ReimbursementRequest, error)
 	MarkExpensed(ctx context.Context, id int64) (domain.ReimbursementRequest, error)
 	Archive(ctx context.Context, id int64) error
@@ -105,7 +119,8 @@ func (s *reimbursementServiceImpl) AddLineItem(
 	if err != nil {
 		return domain.LineItem{}, err
 	}
-	if req.Status != domain.ReimbursementStatusDraft && req.Status != domain.ReimbursementStatusBrushup {
+	if req.Status != domain.ReimbursementStatusDraft &&
+		req.Status != domain.ReimbursementStatusBrushup {
 		return domain.LineItem{}, fmt.Errorf(
 			"%w: cannot add line items while reimbursement %d is %q",
 			ErrInvalidReimbursementTransition, reimbID, req.Status,
@@ -122,7 +137,8 @@ func (s *reimbursementServiceImpl) RemoveLineItem(
 	if err != nil {
 		return domain.LineItem{}, err
 	}
-	if req.Status != domain.ReimbursementStatusDraft && req.Status != domain.ReimbursementStatusBrushup {
+	if req.Status != domain.ReimbursementStatusDraft &&
+		req.Status != domain.ReimbursementStatusBrushup {
 		return domain.LineItem{}, fmt.Errorf(
 			"%w: cannot remove line items while reimbursement %d is %q",
 			ErrInvalidReimbursementTransition, reimbID, req.Status,
@@ -139,7 +155,8 @@ func (s *reimbursementServiceImpl) Submit(
 	if err != nil {
 		return domain.ReimbursementRequest{}, err
 	}
-	if req.Status != domain.ReimbursementStatusDraft && req.Status != domain.ReimbursementStatusBrushup {
+	if req.Status != domain.ReimbursementStatusDraft &&
+		req.Status != domain.ReimbursementStatusBrushup {
 		return domain.ReimbursementRequest{}, fmt.Errorf(
 			"%w: reimbursement %d is %q, can only submit from draft or brushup",
 			ErrInvalidReimbursementTransition, id, req.Status,
@@ -158,7 +175,10 @@ func (s *reimbursementServiceImpl) Submit(
 	}
 
 	for _, item := range items {
-		if _, err := s.lineItem.Transition(ctx, item.ID, domain.LineItemStatusReimbPending); err != nil {
+		_, err = s.lineItem.Transition(
+			ctx, item.ID, domain.LineItemStatusReimbPending,
+		)
+		if err != nil {
 			return domain.ReimbursementRequest{}, err
 		}
 	}
@@ -187,7 +207,10 @@ func (s *reimbursementServiceImpl) Approve(
 		return domain.ReimbursementRequest{}, err
 	}
 	for _, item := range items {
-		if _, err := s.lineItem.Transition(ctx, item.ID, domain.LineItemStatusReimbApproved); err != nil {
+		_, err = s.lineItem.Transition(
+			ctx, item.ID, domain.LineItemStatusReimbApproved,
+		)
+		if err != nil {
 			return domain.ReimbursementRequest{}, err
 		}
 	}
@@ -224,7 +247,10 @@ func (s *reimbursementServiceImpl) BrushUp(
 		return domain.ReimbursementRequest{}, err
 	}
 	for _, item := range items {
-		if _, err := s.lineItem.Transition(ctx, item.ID, domain.LineItemStatusReimbDraft); err != nil {
+		_, err = s.lineItem.Transition(
+			ctx, item.ID, domain.LineItemStatusReimbDraft,
+		)
+		if err != nil {
 			return domain.ReimbursementRequest{}, err
 		}
 	}
@@ -254,7 +280,10 @@ func (s *reimbursementServiceImpl) Reject(
 		return domain.ReimbursementRequest{}, err
 	}
 	for _, item := range items {
-		if _, err := s.lineItem.Transition(ctx, item.ID, domain.LineItemStatusReimbRejected); err != nil {
+		_, err = s.lineItem.Transition(
+			ctx, item.ID, domain.LineItemStatusReimbRejected,
+		)
+		if err != nil {
 			return domain.ReimbursementRequest{}, err
 		}
 	}
@@ -287,7 +316,8 @@ func (s *reimbursementServiceImpl) Archive(ctx context.Context, id int64) error 
 	if err != nil {
 		return err
 	}
-	if req.Status != domain.ReimbursementStatusDraft && req.Status != domain.ReimbursementStatusBrushup {
+	if req.Status != domain.ReimbursementStatusDraft &&
+		req.Status != domain.ReimbursementStatusBrushup {
 		return fmt.Errorf(
 			"%w: reimbursement %d is %q, can only archive in draft or brushup",
 			ErrInvalidReimbursementTransition, id, req.Status,
@@ -299,7 +329,8 @@ func (s *reimbursementServiceImpl) Archive(ctx context.Context, id int64) error 
 		return err
 	}
 	for _, item := range items {
-		if _, err := s.lineItem.DetachReimbursementRequest(ctx, item.ID, id); err != nil {
+		_, err = s.lineItem.DetachReimbursementRequest(ctx, item.ID, id)
+		if err != nil {
 			return err
 		}
 	}

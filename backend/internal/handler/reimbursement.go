@@ -226,7 +226,9 @@ func reimbursementResponseFrom(req domain.ReimbursementRequest) ReimbursementRes
 	}
 }
 
-func reimbursementResponsesFrom(reqs []domain.ReimbursementRequest) []ReimbursementResponse {
+func reimbursementResponsesFrom(
+	reqs []domain.ReimbursementRequest,
+) []ReimbursementResponse {
 	out := make([]ReimbursementResponse, 0, len(reqs))
 	for _, req := range reqs {
 		out = append(out, reimbursementResponseFrom(req))
@@ -236,9 +238,11 @@ func reimbursementResponsesFrom(reqs []domain.ReimbursementRequest) []Reimbursem
 
 func writeReimbursementError(c *gin.Context, err error) {
 	switch {
-	case errors.Is(err, service.ErrReimbursementNotFound), errors.Is(err, service.ErrLineItemNotFound):
+	case errors.Is(err, service.ErrReimbursementNotFound),
+		errors.Is(err, service.ErrLineItemNotFound):
 		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
-	case errors.Is(err, service.ErrInvalidReimbursement), errors.Is(err, service.ErrInvalidLineItem):
+	case errors.Is(err, service.ErrInvalidReimbursement),
+		errors.Is(err, service.ErrInvalidLineItem):
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 	case errors.Is(err, service.ErrInvalidReimbursementTransition),
 		errors.Is(err, service.ErrInvalidLineItemTransition),

@@ -22,7 +22,10 @@ func newFakeReimbursementRepo() *fakeReimbursementRepo {
 	}
 }
 
-func (f *fakeReimbursementRepo) GetByID(_ context.Context, id int64) (domain.ReimbursementRequest, error) {
+func (f *fakeReimbursementRepo) GetByID(
+	_ context.Context,
+	id int64,
+) (domain.ReimbursementRequest, error) {
 	req, ok := f.items[id]
 	if !ok {
 		return domain.ReimbursementRequest{}, repository.ErrReimbursementNotFound
@@ -30,7 +33,9 @@ func (f *fakeReimbursementRepo) GetByID(_ context.Context, id int64) (domain.Rei
 	return req, nil
 }
 
-func (f *fakeReimbursementRepo) List(_ context.Context) ([]domain.ReimbursementRequest, error) {
+func (f *fakeReimbursementRepo) List(
+	_ context.Context,
+) ([]domain.ReimbursementRequest, error) {
 	out := make([]domain.ReimbursementRequest, 0, len(f.items))
 	for _, req := range f.items {
 		if req.IsActive {
@@ -40,7 +45,10 @@ func (f *fakeReimbursementRepo) List(_ context.Context) ([]domain.ReimbursementR
 	return out, nil
 }
 
-func (f *fakeReimbursementRepo) ListByRequesterID(_ context.Context, requesterID int64) ([]domain.ReimbursementRequest, error) {
+func (f *fakeReimbursementRepo) ListByRequesterID(
+	_ context.Context,
+	requesterID int64,
+) ([]domain.ReimbursementRequest, error) {
 	out := make([]domain.ReimbursementRequest, 0)
 	for _, req := range f.items {
 		if req.IsActive && req.RequesterID == requesterID {
@@ -50,7 +58,10 @@ func (f *fakeReimbursementRepo) ListByRequesterID(_ context.Context, requesterID
 	return out, nil
 }
 
-func (f *fakeReimbursementRepo) Create(_ context.Context, requesterID int64) (domain.ReimbursementRequest, error) {
+func (f *fakeReimbursementRepo) Create(
+	_ context.Context,
+	requesterID int64,
+) (domain.ReimbursementRequest, error) {
 	now := time.Now().UTC()
 	req := domain.ReimbursementRequest{
 		ID:          f.nextID,
@@ -65,7 +76,10 @@ func (f *fakeReimbursementRepo) Create(_ context.Context, requesterID int64) (do
 	return req, nil
 }
 
-func (f *fakeReimbursementRepo) Update(_ context.Context, req domain.ReimbursementRequest) (domain.ReimbursementRequest, error) {
+func (f *fakeReimbursementRepo) Update(
+	_ context.Context,
+	req domain.ReimbursementRequest,
+) (domain.ReimbursementRequest, error) {
 	stored, ok := f.items[req.ID]
 	if !ok || !stored.UpdatedAt.Equal(req.UpdatedAt) {
 		return domain.ReimbursementRequest{}, repository.ErrReimbursementConflict
@@ -84,7 +98,9 @@ func (f *fakeReimbursementRepo) Archive(_ context.Context, id int64) error {
 	return nil
 }
 
-func newTestReimbursementService(items ...domain.LineItem) (ReimbursementService, LineItemService) {
+func newTestReimbursementService(
+	items ...domain.LineItem,
+) (ReimbursementService, LineItemService) {
 	liRepo := newFakeLineItemRepo()
 	liRepo.seed(items...)
 	liSvc := NewLineItemService(liRepo)
@@ -112,7 +128,7 @@ func TestReimbursementLifecycle_HappyPath(t *testing.T) {
 		t.Fatalf("status = %q, want draft", req.Status)
 	}
 
-	if _, err := svc.AddLineItem(ctx, req.ID, 1); err != nil {
+	if _, err = svc.AddLineItem(ctx, req.ID, 1); err != nil {
 		t.Fatalf("AddLineItem: %v", err)
 	}
 
@@ -142,10 +158,10 @@ func TestReimbursementLifecycle_HappyPath(t *testing.T) {
 	}
 
 	// resubmit -> approve -> expensed
-	if _, err := svc.Submit(ctx, req.ID); err != nil {
+	if _, err = svc.Submit(ctx, req.ID); err != nil {
 		t.Fatalf("resubmit: %v", err)
 	}
-	if _, err := svc.Approve(ctx, req.ID); err != nil {
+	if _, err = svc.Approve(ctx, req.ID); err != nil {
 		t.Fatalf("Approve: %v", err)
 	}
 	li, _ = liSvc.GetByID(ctx, 1)
@@ -193,7 +209,11 @@ func TestReimbursementRemoveLineItem(t *testing.T) {
 		t.Fatalf("RemoveLineItem: %v", err)
 	}
 	li, _ := liSvc.GetByID(ctx, 1)
-	if li.Status != domain.LineItemStatusPrApproved || li.ReimbursementRequestID != nil {
-		t.Fatalf("detached line item = %+v, want pr_approved with nil reimbursement_request_id", li)
+	if li.Status != domain.LineItemStatusPrApproved ||
+		li.ReimbursementRequestID != nil {
+		t.Fatalf(
+			"detached line item = %+v, want pr_approved and nil reimb id",
+			li,
+		)
 	}
 }
