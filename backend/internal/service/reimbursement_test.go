@@ -278,7 +278,10 @@ func TestReimbursementArchiveDetachesLineItems(t *testing.T) {
 	if _, err := svc.Submit(ctx, req.ID); !errors.Is(
 		err, ErrInvalidReimbursementTransition,
 	) {
-		t.Fatalf("Submit archived err = %v, want ErrInvalidReimbursementTransition", err)
+		t.Fatalf(
+			"Submit archived err = %v, want ErrInvalidReimbursementTransition",
+			err,
+		)
 	}
 }
 
