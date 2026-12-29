@@ -12,9 +12,10 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func WireLineItem(queries *db.Queries, r *gin.Engine) {
+func WireLineItem(queries *db.Queries, r *gin.Engine) service.LineItemService {
 	lineItemRepo := repository.NewLineItemRepository(queries)
 	lineItemService := service.NewLineItemService(lineItemRepo)
 	lineItemHandler := handler.NewLineItemHandler(lineItemService)
 	router.RegisterLineItemRoutes(r, lineItemHandler)
+	return lineItemService
 }

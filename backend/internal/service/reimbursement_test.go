@@ -217,3 +217,96 @@ func TestReimbursementRemoveLineItem(t *testing.T) {
 		)
 	}
 }
+
+func TestReimbursementRejectTransitionsLineItems(t *testing.T) {
+	ctx := context.Background()
+	svc, liSvc := newTestReimbursementService(domain.LineItem{
+		ID:                1,
+		PurchaseRequestID: 10,
+		Status:            domain.LineItemStatusPrApproved,
+		IsActive:          true,
+		ActualQuantity:    p64(1),
+		ActualCostPerItem: p64(100),
+		ActualUnitCost:    p64(100),
+	})
+
+	req, _ := svc.Create(ctx, 7)
+	if _, err := svc.AddLineItem(ctx, req.ID, 1); err != nil {
+		t.Fatalf("AddLineItem: %v", err)
+	}
+	if _, err := svc.Submit(ctx, req.ID); err != nil {
+		t.Fatalf("Submit: %v", err)
+	}
+	req, err := svc.Reject(ctx, req.ID)
+	if err != nil {
+		t.Fatalf("Reject: %v", err)
+	}
+	if req.Status != domain.ReimbursementStatusFailed {
+		t.Fatalf("status = %q, want failed", req.Status)
+	}
+	li, _ := liSvc.GetByID(ctx, 1)
+	if li.Status != domain.LineItemStatusReimbRejected {
+		t.Fatalf("line item status = %q, want reimb_rejected", li.Status)
+	}
+}
+
+func TestReimbursementArchiveDetachesLineItems(t *testing.T) {
+	ctx := context.Background()
+	svc, liSvc := newTestReimbursementService(domain.LineItem{
+		ID:                1,
+		PurchaseRequestID: 10,
+		Status:            domain.LineItemStatusPrApproved,
+		IsActive:          true,
+	})
+
+	req, _ := svc.Create(ctx, 7)
+	if _, err := svc.AddLineItem(ctx, req.ID, 1); err != nil {
+		t.Fatalf("AddLineItem: %v", err)
+	}
+	if err := svc.Archive(ctx, req.ID); err != nil {
+		t.Fatalf("Archive: %v", err)
+	}
+	got, _ := svc.GetByID(ctx, req.ID)
+	if got.IsActive {
+		t.Fatalf("expected archived reimbursement to have IsActive=false")
+	}
+	li, _ := liSvc.GetByID(ctx, 1)
+	if li.Status != domain.LineItemStatusPrApproved ||
+		li.ReimbursementRequestID != nil {
+		t.Fatalf("archive did not detach line item: %+v", li)
+	}
+	if _, err := svc.Submit(ctx, req.ID); !errors.Is(
+		err, ErrInvalidReimbursementTransition,
+	) {
+		t.Fatalf("Submit archived err = %v, want ErrInvalidReimbursementTransition", err)
+	}
+}
+
+func TestReimbursementInvalidTransitionsAndValidation(t *testing.T) {
+	ctx := context.Background()
+	svc, _ := newTestReimbursementService()
+
+	if _, err := svc.Create(ctx, 0); !errors.Is(err, ErrInvalidReimbursement) {
+		t.Fatalf("Create(0) err = %v, want ErrInvalidReimbursement", err)
+	}
+	req, _ := svc.Create(ctx, 7)
+
+	if _, err := svc.Approve(ctx, req.ID); !errors.Is(
+		err, ErrInvalidReimbursementTransition,
+	) {
+		t.Fatalf("Approve draft err = %v, want ErrInvalidReimbursementTransition", err)
+	}
+	if _, err := svc.BrushUp(ctx, req.ID, "   "); !errors.Is(
+		err, ErrInvalidReimbursement,
+	) {
+		t.Fatalf("BrushUp empty err = %v, want ErrInvalidReimbursement", err)
+	}
+	if _, err := svc.MarkExpensed(ctx, req.ID); !errors.Is(
+		err, ErrInvalidReimbursementTransition,
+	) {
+		t.Fatalf(
+			"MarkExpensed draft err = %v, want ErrInvalidReimbursementTransition",
+			err,
+		)
+	}
+}

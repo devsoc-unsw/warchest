@@ -30,6 +30,12 @@ type ReimbursementResponse struct {
 	UpdatedAt   time.Time `json:"updated_at"`
 }
 
+type ReimbursementLineItemResponse struct {
+	LineItemID             int64  `json:"line_item_id"`
+	ReimbursementRequestID *int64 `json:"reimbursement_request_id"`
+	Status                 string `json:"status"`
+}
+
 type createReimbursementRequest struct {
 	RequesterID int64 `json:"requester_id"`
 }
@@ -103,7 +109,7 @@ func (h *ReimbursementHandler) AddLineItem(c *gin.Context) {
 		writeReimbursementError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, toLineItemResponse(item))
+	c.JSON(http.StatusOK, reimbursementLineItemResponseFrom(item))
 }
 
 func (h *ReimbursementHandler) RemoveLineItem(c *gin.Context) {
@@ -120,7 +126,7 @@ func (h *ReimbursementHandler) RemoveLineItem(c *gin.Context) {
 		writeReimbursementError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, toLineItemResponse(item))
+	c.JSON(http.StatusOK, reimbursementLineItemResponseFrom(item))
 }
 
 func (h *ReimbursementHandler) Submit(c *gin.Context) {
@@ -212,6 +218,16 @@ func parseIDParam(c *gin.Context, name string) (int64, bool) {
 		return 0, false
 	}
 	return id, true
+}
+
+func reimbursementLineItemResponseFrom(
+	item domain.LineItem,
+) ReimbursementLineItemResponse {
+	return ReimbursementLineItemResponse{
+		LineItemID:             item.ID,
+		ReimbursementRequestID: item.ReimbursementRequestID,
+		Status:                 string(item.Status),
+	}
 }
 
 func reimbursementResponseFrom(req domain.ReimbursementRequest) ReimbursementResponse {

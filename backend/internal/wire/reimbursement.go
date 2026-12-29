@@ -12,10 +12,12 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func WireReimbursement(queries *db.Queries, r *gin.Engine) {
+func WireReimbursement(
+	queries *db.Queries,
+	r *gin.Engine,
+	lineItemService service.LineItemService,
+) {
 	reimbRepo := repository.NewReimbursementRepository(queries)
-	lineItemRepo := repository.NewLineItemRepository(queries)
-	lineItemService := service.NewLineItemService(lineItemRepo)
 	reimbService := service.NewReimbursementService(reimbRepo, lineItemService)
 	reimbHandler := handler.NewReimbursementHandler(reimbService)
 	router.RegisterReimbursementRoutes(r, reimbHandler)
