@@ -5,8 +5,9 @@ services:
     stdin_open: true
     tty: true
     ports:
-      # expose ports (3000 computer <-> 3000 on the container)
-      - "3000:3000"
+      # expose ports (3001 computer <-> 3000 on the container)
+      # 3001 to not conflict with ambush (3000)
+      - "3001:3000"
     volumes:
       - ../:/root/warchest
     environment:

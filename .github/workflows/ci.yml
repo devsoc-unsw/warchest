@@ -64,6 +64,9 @@ jobs:
         uses: authzed/action-spicedb@v1
         with:
           version: latest
+          # TODO: Paths are currently blank because 
+          # client runs in insecure mode for testing
+          # add paths when in prod
           grpcTLSKeyPath: ""
           grpcTLSCertPath: ""
           preshared-key: "warchest"

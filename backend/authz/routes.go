@@ -1,253 +1,229 @@
 package authz
 
-import (
-	"context"
-	"fmt"
-	"io"
+import "context"
 
-	v1 "github.com/authzed/authzed-go/proto/authzed/api/v1"
-	"github.com/authzed/authzed-go/v1"
-)
-
-/*
-resourceType - The type of 'thing' being accessed, eg. document
-resourceID - The ID of a specific 'thing'
-relation - How the subject is connected to the resource, eg. viewer / editor / owner
-subjectType - The kind of 'thing' that has access, eg. user / director / subcom
-subjectID - The ID for that specific 'thing'
-*/
-
-// Pass in an array of relationships to make sure it happens in one go.
-// Allow it to take an array of relationships.
-// Debezium will make this redundant -> Whenever psql changes it will
-// put a request to kafak and rewrite it into psql.
-
-func WriteRelationship(
-	ctx context.Context,
-	client *authzed.Client,
-	resourceType, resourceID, relation, subjectType, subjectID string,
-	subjectRelation string,
-) (*v1.WriteRelationshipsResponse, error) {
-	if resourceID == "" || relation == "" || subjectID == "" {
-		return nil, fmt.Errorf("resourceID, relation, and subjectID cannot be empty")
-	}
-	ref := &v1.SubjectReference{
-		Object: &v1.ObjectReference{
-			ObjectType: subjectType,
-			ObjectId:   subjectID,
-		},
-	}
-
-	// Allows multiple individuals in a relation to be written to
-	if subjectRelation != "" {
-		ref.OptionalRelation = subjectRelation
-	}
-
-	req := &v1.WriteRelationshipsRequest{
-		Updates: []*v1.RelationshipUpdate{
-			{
-				Operation: v1.RelationshipUpdate_OPERATION_TOUCH,
-				Relationship: &v1.Relationship{
-					Resource: &v1.ObjectReference{
-						ObjectType: resourceType,
-						ObjectId:   resourceID,
-					},
-					Relation: relation,
-					Subject:  ref,
-				},
-			},
-		},
-	}
-
-	result, err := client.WriteRelationships(ctx, req)
-	return result, err
-}
-
-func CheckPermission(
-	ctx context.Context,
-	client *authzed.Client,
-	resourceType ObjectType, resourceID string,
-	permission Permission,
-	subjectType ObjectType, subjectID string,
-) (bool, error) {
-	req := &v1.CheckPermissionRequest{
-		Resource: &v1.ObjectReference{
-			ObjectType: string(resourceType),
-			ObjectId:   resourceID,
-		},
-		Permission: string(permission),
-		Subject: &v1.SubjectReference{
-			Object: &v1.ObjectReference{
-				ObjectType: string(subjectType),
-				ObjectId:   subjectID,
-			},
-		},
-		Consistency: &v1.Consistency{
-			Requirement: &v1.Consistency_FullyConsistent{
-				FullyConsistent: true,
-			},
-		},
-	}
-
-	result, err := client.CheckPermission(ctx, req)
+// CheckBudget checks whether a user has a permission on a budget
+// Example: can bob manage the finances of the snack budget?
+func (s *Service) CheckBudget(
+	ctx context.Context, caller CallerID, permission BudgetPermission, budget BudgetID,
+) error {
+	allowed, err := s.checkPermission(
+		ctx, budgetObject(budget), string(permission), userObject(UserID(caller)),
+	)
 	if err != nil {
-		return false, err
+		return err
 	}
-
-	return result.Permissionship ==
-		v1.CheckPermissionResponse_PERMISSIONSHIP_HAS_PERMISSION, nil
+	if !allowed {
+		return ErrForbidden
+	}
+	return nil
 }
 
-func DeleteRelationship(
-	ctx context.Context,
-	client *authzed.Client,
-	resourceType ObjectType, resourceID string,
-	relation Relation,
-	subjectType ObjectType, subjectID string,
-) (*v1.DeleteRelationshipsResponse, error) {
-	if resourceID == "" || relation == "" || subjectID == "" {
-		return nil, fmt.Errorf("resource / subject ID and relation cannot be empty")
-	}
-	req := &v1.DeleteRelationshipsRequest{
-		RelationshipFilter: &v1.RelationshipFilter{
-			ResourceType:       string(resourceType),
-			OptionalResourceId: resourceID,
-			OptionalRelation:   string(relation),
-			OptionalSubjectFilter: &v1.SubjectFilter{
-				SubjectType:       string(subjectType),
-				OptionalSubjectId: subjectID,
-			},
-		},
-	}
-
-	result, err := client.DeleteRelationships(ctx, req)
-	return result, err
+// LinkBudgetOrg connects a budget to its org, giving the org's execs
+// access to the budget
+// should only be called within the warchest app
+func (s *Service) LinkBudgetOrg(
+	ctx context.Context, budget BudgetID, org OrgID,
+) error {
+	return s.writeRelationship(
+		ctx, budgetObject(budget), relationOrg, orgObject(org),
+	)
 }
 
-// Returns a list of relationships which match a certain filter
-// Example: Who are the treasurers? What relationships exist for
-// a certain resource?
-func ReadRelationships(
-	ctx context.Context,
-	client *authzed.Client,
-	resourceType ObjectType, resourceID string, relation Relation,
-) ([]*v1.Relationship, error) {
-	req := &v1.ReadRelationshipsRequest{
-		RelationshipFilter: &v1.RelationshipFilter{
-			ResourceType:       string(resourceType),
-			OptionalResourceId: resourceID,
-			OptionalRelation:   string(relation),
-		},
-		Consistency: &v1.Consistency{
-			Requirement: &v1.Consistency_FullyConsistent{
-				FullyConsistent: true,
-			},
-		},
+// AddBudgetMember adds a member to a budget with viewing permissions
+func (s *Service) AddBudgetMember(
+	ctx context.Context, caller CallerID, budget BudgetID, user UserID,
+) error {
+	// caller needs the 'manage_members' permission
+	err := s.CheckBudget(ctx, caller, PermissionManageMembers, budget)
+	if err != nil {
+		return err
 	}
+	return s.writeRelationship(
+		ctx, budgetObject(budget), relationMember, userObject(user),
+	)
+}
 
-	stream, err := client.ReadRelationships(ctx, req)
+// RemoveBudgetMember removes a member from a budget
+func (s *Service) RemoveBudgetMember(
+	ctx context.Context, caller CallerID, budget BudgetID, user UserID,
+) error {
+	// caller needs the 'manage_members' permission
+	err := s.CheckBudget(ctx, caller, PermissionManageMembers, budget)
+	if err != nil {
+		return err
+	}
+	return s.deleteRelationship(
+		ctx, budgetObject(budget), relationMember, userObject(user),
+	)
+}
+
+// AddBudgetManager adds a user to a budget with managing perms
+// budgets can have multiple managers
+// caller needs the 'assign_manager' permission
+func (s *Service) AddBudgetManager(
+	ctx context.Context, caller CallerID, budget BudgetID, user UserID,
+) error {
+	err := s.CheckBudget(ctx, caller, PermissionAssignManager, budget)
+	if err != nil {
+		return err
+	}
+	return s.writeRelationship(
+		ctx, budgetObject(budget), relationManager, userObject(user),
+	)
+}
+
+// RemoveBudgetManager removes a user from a budget's
+// management position
+func (s *Service) RemoveBudgetManager(
+	ctx context.Context, caller CallerID, budget BudgetID, user UserID,
+) error {
+	// caller needs the 'assign_manager' permission
+	err := s.CheckBudget(ctx, caller, PermissionAssignManager, budget)
+	if err != nil {
+		return err
+	}
+	return s.deleteRelationship(
+		ctx, budgetObject(budget), relationManager, userObject(user),
+	)
+}
+
+// ArchiveBudget blocks changes to a budget for everyone and puts
+// the budget into an archive, which can still be viewed
+func (s *Service) ArchiveBudget(
+	ctx context.Context, caller CallerID, budget BudgetID,
+) error {
+	// caller needs the 'archive' permission
+	err := s.CheckBudget(ctx, caller, PermissionArchive, budget)
+	if err != nil {
+		return err
+	}
+	return s.writeRelationship(
+		ctx, budgetObject(budget), relationArchived, userObject(everyone),
+	)
+}
+
+// UnarchiveBudget moves a budget out of an archive
+func (s *Service) UnarchiveBudget(
+	ctx context.Context, caller CallerID, budget BudgetID,
+) error {
+	err := s.CheckBudget(ctx, caller, PermissionUnarchive, budget)
+	if err != nil {
+		return err
+	}
+	return s.deleteRelationship(
+		ctx, budgetObject(budget), relationArchived, userObject(everyone),
+	)
+}
+
+// ListBudgetMembers returns the members in a budget, ignoring managers and execs
+func (s *Service) ListBudgetMembers(
+	ctx context.Context, caller CallerID, budget BudgetID,
+) ([]UserID, error) {
+	// caller needs the 'view' permission
+	err := s.CheckBudget(ctx, caller, PermissionView, budget)
 	if err != nil {
 		return nil, err
 	}
-	var relationships []*v1.Relationship
-	for {
-		resp, err := stream.Recv()
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			return nil, err
-		}
-		relationships = append(relationships, resp.Relationship)
-	}
-	return relationships, nil
+	ids, err := s.readSubjects(ctx, budgetObject(budget), relationMember)
+	return convertIDs[UserID](ids), err
 }
 
-// Returns a list of resources where resources of type X can subject
-// Y access via permission Z.
-// Example: What events can the treasurer bob view?
-func LookupResources(
-	ctx context.Context,
-	client *authzed.Client,
-	subjectType ObjectType, subjectID string,
-	permission Permission,
-	resourceType ObjectType,
-) ([]string, error) {
-	req := &v1.LookupResourcesRequest{
-		ResourceObjectType: string(resourceType),
-		Permission:         string(permission),
-		Subject: &v1.SubjectReference{
-			Object: &v1.ObjectReference{
-				ObjectType: string(subjectType),
-				ObjectId:   subjectID,
-			},
-		},
-		Consistency: &v1.Consistency{
-			Requirement: &v1.Consistency_FullyConsistent{
-				FullyConsistent: true,
-			},
-		},
-	}
-
-	stream, err := client.LookupResources(ctx, req)
+// ListBudgetManagers returns the managers of an event
+func (s *Service) ListBudgetManagers(
+	ctx context.Context, caller CallerID, budget BudgetID,
+) ([]UserID, error) {
+	// caller requires the 'view' permission
+	err := s.CheckBudget(ctx, caller, PermissionView, budget)
 	if err != nil {
 		return nil, err
 	}
-
-	var resources []string
-	for {
-		resp, err := stream.Recv()
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			return nil, err
-		}
-		resources = append(resources, resp.ResourceObjectId)
-	}
-
-	return resources, nil
+	ids, err := s.readSubjects(ctx, budgetObject(budget), relationManager)
+	return convertIDs[UserID](ids), err
 }
 
-// Returns a list of subjects where subject X can access resource Y
-// via permission Z.
-// Example: Who can currently view an event?
-func LookupSubjects(
-	ctx context.Context,
-	client *authzed.Client,
-	resourceType ObjectType, resourceID string,
-	permission Permission,
-	subjectType ObjectType,
-) ([]string, error) {
-	req := &v1.LookupSubjectsRequest{
-		Resource: &v1.ObjectReference{
-			ObjectType: string(resourceType),
-			ObjectId:   resourceID,
-		},
-		Permission:        string(permission),
-		SubjectObjectType: string(subjectType),
-		Consistency: &v1.Consistency{
-			Requirement: &v1.Consistency_FullyConsistent{
-				FullyConsistent: true,
-			},
-		},
-	}
+// ListBudgetsForUser returns every budget a user has a permission on
+// Example: which budgets can bob view?
+func (s *Service) ListBudgetsForUser(
+	ctx context.Context, user UserID, permission BudgetPermission,
+) ([]BudgetID, error) {
+	ids, err := s.lookupResources(ctx, typeBudget, string(permission), userObject(user))
+	return convertIDs[BudgetID](ids), err
+}
 
-	stream, err := client.LookupSubjects(ctx, req)
+// ListUsersWithPermission returns every user who has a permission on a budget
+// Example: who can view the snack budget?
+func (s *Service) ListUsersWithPermission(
+	ctx context.Context, caller CallerID, budget BudgetID, permission BudgetPermission,
+) ([]UserID, error) {
+	err := s.CheckBudget(ctx, caller, PermissionView, budget)
 	if err != nil {
 		return nil, err
 	}
+	ids, err := s.lookupSubjects(
+		ctx,
+		budgetObject(budget),
+		string(permission),
+		typeUser)
+	return convertIDs[UserID](ids), err
+}
 
-	var subjects []string
-	for {
-		resp, err := stream.Recv()
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			return nil, err
-		}
-		subjects = append(subjects, resp.Subject.SubjectObjectId)
+// CreateReimbursement connects a new reimbursement to its budget and makes the
+// caller its requester
+// Returns ErrAlreadyExists if the reimbursement is already connected
+func (s *Service) CreateReimbursement(
+	ctx context.Context, caller CallerID,
+	reimbursement ReimbursementID, budget BudgetID,
+) error {
+	// caller needs the 'create_request' permission on the budget
+	err := s.CheckBudget(ctx, caller, PermissionCreateRequest, budget)
+	if err != nil {
+		return err
 	}
-	return subjects, nil
+	return s.createResource(
+		ctx, reimbursementObject(reimbursement), map[relation]object{
+			relationBudget:    budgetObject(budget),
+			relationRequester: userObject(UserID(caller)),
+		},
+	)
+}
+
+// CheckReimbursement checks whether a user has a permission on a reimbursement
+// Example: can bob approve this reimbursement?
+func (s *Service) CheckReimbursement(
+	ctx context.Context, caller CallerID,
+	permission ReimbursementPermission, reimbursement ReimbursementID,
+) error {
+	allowed, err := s.checkPermission(
+		ctx, reimbursementObject(reimbursement),
+		string(permission), userObject(UserID(caller)),
+	)
+	if err != nil {
+		return err
+	}
+	if !allowed {
+		return ErrForbidden
+	}
+	return nil
+}
+
+// ListReimbursementsForUser returns every reimbursement a user has a
+// permission on
+// Example: which reimbursements can bob view?
+func (s *Service) ListReimbursementsForUser(
+	ctx context.Context, user UserID, permission ReimbursementPermission,
+) ([]ReimbursementID, error) {
+	ids, err := s.lookupResources(
+		ctx, typeReimbursement, string(permission), userObject(user),
+	)
+	return convertIDs[ReimbursementID](ids), err
+}
+
+// converts ids into one of the listed id types
+func convertIDs[T ~string](ids []string) []T {
+	converted := make([]T, len(ids))
+	for i, id := range ids {
+		converted[i] = T(id)
+	}
+	return converted
 }

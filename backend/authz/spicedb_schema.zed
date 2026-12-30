@@ -1,5 +1,3 @@
-definition user {}
-
 //check if name is correct
 definition warchest {
     relation org: ambush/org
@@ -7,43 +5,48 @@ definition warchest {
     permission is_exec = org->exec
 
     permission view_boards = is_exec
-    permission create_event = is_exec
+    permission create_budget = is_exec
 }
 
-definition warchest/event {
+definition warchest/budget {
     relation org: ambush/org
-    relation event_manager: user
+    relation manager: user
     relation member: user
-    relation archived: user:* 
+    relation archived: user:*
+
+    // Used by the permissions below
+    permission is_exec = org->exec
+    permission is_archived = archived
+    
 
     // Standard Permissions
-    permission view_event = member + event_manager + is_exec
-    permission view_items = member + event_manager + is_exec
-    permission view_finances = event_manager + is_exec
+    permission view = member + manager + is_exec
 
+    // Manager permissions
+    permission manage_items = manager + is_exec
+    permission view_finances = manager + is_exec
+    permission manage_members = manager + is_exec
      // Blocked by archiving
-    permission manage = (event_manager + is_exec) - is_archived
+    permission manage = (manager + is_exec) - is_archived
+
+    // manage_finances allows an exec to change the budget amount
     permission manage_finances = is_exec - is_archived
-    permission create_request = (member + event_manager) - is_archived
+    permission create_request = (member + manager + is_exec) - is_archived
     permission assign_manager = is_exec - is_archived
-    permission remove_manager = is_exec - is_archived
-    permission change_budget = is_exec - is_archived
 
     // Archive switch
-    permission archive_event = is_exec - is_archived
-    permission unarchive_event = is_exec
+    permission archive = is_exec - is_archived
+    permission unarchive = is_exec
 
 }
 
 // Reimbursement Permissions:
 definition warchest/reimbursement {
-    relation event: warchest/event
+    relation budget: warchest/budget
     relation requester: user
 
     permission is_requester = requester
-    permission view_request = is_requester + event->manage_finances + event->manage
+    permission view_request = is_requester + budget->view_finances
     permission cancel = is_requester
-    permission approve = event->manage_finances - requester
+    permission approve = budget->manage_finances - requester
 }
-
-
