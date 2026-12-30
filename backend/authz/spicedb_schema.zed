@@ -1,0 +1,52 @@
+//check if name is correct
+definition warchest {
+    relation org: ambush/org
+    
+    permission is_exec = org->exec
+
+    permission view_boards = is_exec
+    permission create_budget = is_exec
+}
+
+definition warchest/budget {
+    relation org: ambush/org
+    relation manager: user
+    relation member: user
+    relation archived: user:*
+
+    // Used by the permissions below
+    permission is_exec = org->exec
+    permission is_archived = archived
+    
+
+    // Standard Permissions
+    permission view = member + manager + is_exec
+
+    // Manager permissions
+    permission manage_items = manager + is_exec
+    permission view_finances = manager + is_exec
+    permission manage_members = manager + is_exec
+     // Blocked by archiving
+    permission manage = (manager + is_exec) - is_archived
+
+    // manage_finances allows an exec to change the budget amount
+    permission manage_finances = is_exec - is_archived
+    permission create_request = (member + manager + is_exec) - is_archived
+    permission assign_manager = is_exec - is_archived
+
+    // Archive switch
+    permission archive = is_exec - is_archived
+    permission unarchive = is_exec
+
+}
+
+// Reimbursement Permissions:
+definition warchest/reimbursement {
+    relation budget: warchest/budget
+    relation requester: user
+
+    permission is_requester = requester
+    permission view_request = is_requester + budget->view_finances
+    permission cancel = is_requester
+    permission approve = budget->manage_finances - requester
+}
