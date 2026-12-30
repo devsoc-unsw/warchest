@@ -1,5 +1,14 @@
 package authz
 
+// This file currently tests the following:
+// - Ambush and Warchest spicedb schema files are compatible
+// - Users, Managers and Execs all have their assigned perms
+// - Execs lose access when they leave their role
+// - Adding, removing and listing who has access to a budget
+// - Archiving blocks certain actions from being performed
+// - Reimbursements are correctly handled
+// - Users without perms cannot access restricted functions
+
 import (
 	"context"
 	"errors"
